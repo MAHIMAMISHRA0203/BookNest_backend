@@ -1,0 +1,137 @@
+name: booknest-backend
+
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+    volumes:
+      - mysql_data:/var/lib/mysql
+
+  eureka-server:
+    image: ${DOCKER_REGISTRY}/booknest-eureka-server:${IMAGE_TAG}
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: 8761
+      EUREKA_HOST: eureka-server
+    ports:
+      - "8761:8761"
+
+  auth-service:
+    image: ${DOCKER_REGISTRY}/booknest-auth-service:${IMAGE_TAG}
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: 8081
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      EUREKA_HOST: eureka-server
+      EUREKA_PORT: 8761
+      JWT_SECRET: ${JWT_SECRET}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET}
+
+  book-service:
+    image: ${DOCKER_REGISTRY}/booknest-book-service:${IMAGE_TAG}
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: 8082
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      EUREKA_HOST: eureka-server
+      EUREKA_PORT: 8761
+
+  cart-service:
+    image: ${DOCKER_REGISTRY}/booknest-cart-service:${IMAGE_TAG}
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: 8083
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      EUREKA_HOST: eureka-server
+      EUREKA_PORT: 8761
+
+  order-service:
+    image: ${DOCKER_REGISTRY}/booknest-order-service:${IMAGE_TAG}
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: 8084
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      EUREKA_HOST: eureka-server
+      EUREKA_PORT: 8761
+
+  wallet-service:
+    image: ${DOCKER_REGISTRY}/booknest-wallet-service:${IMAGE_TAG}
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: 8085
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      EUREKA_HOST: eureka-server
+      EUREKA_PORT: 8761
+
+  review-service:
+    image: ${DOCKER_REGISTRY}/booknest-review-service:${IMAGE_TAG}
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: 8086
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      EUREKA_HOST: eureka-server
+      EUREKA_PORT: 8761
+
+  notification-service:
+    image: ${DOCKER_REGISTRY}/booknest-notification-service:${IMAGE_TAG}
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: 8087
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      EUREKA_HOST: eureka-server
+      EUREKA_PORT: 8761
+      MAIL_HOST: ${MAIL_HOST}
+      MAIL_PORT: ${MAIL_PORT}
+      MAIL_USERNAME: ${MAIL_USERNAME}
+      MAIL_PASSWORD: ${MAIL_PASSWORD}
+
+  wishlist-service:
+    image: ${DOCKER_REGISTRY}/booknest-wishlist-service:${IMAGE_TAG}
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: 8088
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      EUREKA_HOST: eureka-server
+      EUREKA_PORT: 8761
+
+  api-gateway:
+    image: ${DOCKER_REGISTRY}/booknest-api-gateway:${IMAGE_TAG}
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: 8080
+      EUREKA_HOST: eureka-server
+      EUREKA_PORT: 8761
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN}
+      JWT_SECRET: ${JWT_SECRET}
+    ports:
+      - "8080:8080"
+
+volumes:
+  mysql_data:

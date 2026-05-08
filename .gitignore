@@ -1,0 +1,21 @@
+.env
+.env.*
+!.env.example
+
+# Build artifacts
+target/
+**/target/
+
+# IDE files
+.idea/
+*.iml
+
+# OS / temp
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+
+# Local scratch files
+_codex_write_test.txt
+_codex_write_test2.txt

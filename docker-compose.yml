@@ -1,0 +1,291 @@
+﻿name: booknest-backend
+services:
+  mysql:
+    image: mysql:8.0.39
+    container_name: booknest-mysql
+    restart: unless-stopped
+    command:
+      - --default-authentication-plugin=mysql_native_password
+      - --innodb-buffer-pool-size=128M
+      - --innodb-log-buffer-size=8M
+      - --max_connections=150
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-M@hi2304}
+      MYSQL_ROOT_HOST: "%"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p${MYSQL_ROOT_PASSWORD:-M@hi2304}"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 45s
+
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    container_name: booknest-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USERNAME:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
+    ports:
+      - "${RABBITMQ_EXPOSE_PORT:-5672}:5672"
+      - "${RABBITMQ_MGMT_EXPOSE_PORT:-15672}:15672"
+
+  redis:
+    image: redis:7.2-alpine
+    container_name: booknest-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "${REDIS_EXPOSE_PORT:-6379}:6379"
+
+  eureka-server:
+    build:
+      context: ./eurekaserver/eureka-server
+    container_name: eureka-server
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: 8761
+      EUREKA_HOST: eureka-server
+    ports:
+      - "${EUREKA_EXPOSE_PORT:-8761}:8761"
+
+  auth-service:
+    build:
+      context: ./BookNestAuthService/BookNestAuthService
+    container_name: auth-service
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: 8081
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USERNAME: ${DB_USERNAME:-root}
+      DB_PASSWORD: ${DB_PASSWORD:-M@hi2304}
+      EUREKA_HOST: eureka-server
+      EUREKA_PORT: 8761
+      JWT_SECRET: ${JWT_SECRET:-booknest-super-secret-key-for-jwt-signing-must-be-256-bits}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-your-github-client-id}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-your-github-client-secret}
+      SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_GITHUB_REDIRECT_URI: http://localhost:8080/login/oauth2/code/github
+    ports:
+      - "${AUTH_EXPOSE_PORT:-8081}:8081"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      eureka-server:
+        condition: service_started
+
+  book-service:
+    build:
+      context: ./book-service/book-service
+    container_name: book-service
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: 8082
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USERNAME: ${DB_USERNAME:-root}
+      DB_PASSWORD: ${DB_PASSWORD:-M@hi2304}
+      EUREKA_HOST: eureka-server
+      EUREKA_PORT: 8761
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+    ports:
+      - "${BOOK_EXPOSE_PORT:-8082}:8082"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      eureka-server:
+        condition: service_started
+      redis:
+        condition: service_started
+
+  cart-service:
+    build:
+      context: ./cart/cart
+    container_name: cart-service
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: 8083
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USERNAME: ${DB_USERNAME:-root}
+      DB_PASSWORD: ${DB_PASSWORD:-M@hi2304}
+      EUREKA_HOST: eureka-server
+      EUREKA_PORT: 8761
+    ports:
+      - "${CART_EXPOSE_PORT:-8083}:8083"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      eureka-server:
+        condition: service_started
+
+  order-service:
+    build:
+      context: ./order/order
+    container_name: order-service
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: 8084
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USERNAME: ${DB_USERNAME:-root}
+      DB_PASSWORD: ${DB_PASSWORD:-M@hi2304}
+      EUREKA_HOST: eureka-server
+      EUREKA_PORT: 8761
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-sk_test_change_me}
+      STRIPE_CURRENCY: ${STRIPE_CURRENCY:-inr}
+
+    ports:
+      - "${ORDER_EXPOSE_PORT:-8084}:8084"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      eureka-server:
+        condition: service_started
+      rabbitmq:
+        condition: service_started
+
+  wallet-service:
+    build:
+      context: ./wallet/wallet
+    container_name: wallet-service
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: 8085
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USERNAME: ${DB_USERNAME:-root}
+      DB_PASSWORD: ${DB_PASSWORD:-M@hi2304}
+      EUREKA_HOST: eureka-server
+      EUREKA_PORT: 8761
+    ports:
+      - "${WALLET_EXPOSE_PORT:-8085}:8085"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      eureka-server:
+        condition: service_started
+
+  review-service:
+    build:
+      context: ./review/review
+    container_name: review-service
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: 8086
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USERNAME: ${DB_USERNAME:-root}
+      DB_PASSWORD: ${DB_PASSWORD:-M@hi2304}
+      EUREKA_HOST: eureka-server
+      EUREKA_PORT: 8761
+    ports:
+      - "${REVIEW_EXPOSE_PORT:-8086}:8086"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      eureka-server:
+        condition: service_started
+
+  notification-service:
+    build:
+      context: ./notificaation/notification
+    container_name: notification-service
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: 8087
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USERNAME: ${DB_USERNAME:-root}
+      DB_PASSWORD: ${DB_PASSWORD:-M@hi2304}
+      EUREKA_HOST: eureka-server
+      EUREKA_PORT: 8761
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      MAIL_HOST: ${MAIL_HOST:-smtp.gmail.com}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME:-your-email@gmail.com}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-your-app-password}
+    ports:
+      - "${NOTIFICATION_EXPOSE_PORT:-8087}:8087"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      eureka-server:
+        condition: service_started
+      rabbitmq:
+        condition: service_started
+
+  wishlist-service:
+    build:
+      context: ./wishlist/wishlist
+    container_name: wishlist-service
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: 8088
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USERNAME: ${DB_USERNAME:-root}
+      DB_PASSWORD: ${DB_PASSWORD:-M@hi2304}
+      EUREKA_HOST: eureka-server
+      EUREKA_PORT: 8761
+    ports:
+      - "${WISHLIST_EXPOSE_PORT:-8088}:8088"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      eureka-server:
+        condition: service_started
+
+  api-gateway:
+    build:
+      context: ./BookNestApiGateway/BookNestApiGateway
+    container_name: api-gateway
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: 8080
+      EUREKA_HOST: eureka-server
+      EUREKA_PORT: 8761
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:4200}
+      JWT_SECRET: ${JWT_SECRET:-booknest-super-secret-key-for-jwt-signing-must-be-256-bits}
+    ports:
+      - "${GATEWAY_EXPOSE_PORT:-8080}:8080"
+    depends_on:
+      eureka-server:
+        condition: service_started
+      auth-service:
+        condition: service_started
+      book-service:
+        condition: service_started
+      cart-service:
+        condition: service_started
+      order-service:
+        condition: service_started
+      wallet-service:
+        condition: service_started
+      review-service:
+        condition: service_started
+      notification-service:
+        condition: service_started
+      wishlist-service:
+        condition: service_started
+
+volumes:
+  mysql_data:
+networks:
+  default:
+    driver: bridge
+    enable_ipv4: true
+    enable_ipv6: false
+
+
+
