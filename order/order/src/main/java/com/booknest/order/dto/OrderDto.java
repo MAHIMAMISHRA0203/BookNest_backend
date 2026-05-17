@@ -11,6 +11,7 @@ public class OrderDto {
     @Data @NoArgsConstructor @AllArgsConstructor @Builder
     public static class PlaceOrderRequest {
         @NotNull private Long userId;
+        @Email private String userEmail;
         @NotEmpty private List<OrderItemRequest> items;
         @NotNull private AddressRequest shippingAddress;
         @NotNull private Order.PaymentMode paymentMode;

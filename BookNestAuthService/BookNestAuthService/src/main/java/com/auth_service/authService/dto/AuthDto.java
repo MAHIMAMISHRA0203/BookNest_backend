@@ -1,7 +1,5 @@
 package com.auth_service.authService.dto;
 
-
-import com.auth_service.authService.entity.User;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;

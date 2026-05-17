@@ -22,6 +22,8 @@ public class OrderEventListener {
                 .userId(event.getUserId())
                 .type("ORDER_PLACED")
                 .message(event.getMessage())
+                .recipientEmail(event.getUserEmail())
+                .orderId(event.getOrderId())
                 .build());
     }
 }

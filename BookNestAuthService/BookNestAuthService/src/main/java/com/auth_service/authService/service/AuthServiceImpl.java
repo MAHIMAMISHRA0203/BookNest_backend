@@ -1,6 +1,5 @@
 package com.auth_service.authService.service;
 
-
 import com.auth_service.authService.dto.AuthDto;
 import com.auth_service.authService.entity.User;
 import com.auth_service.authService.exception.BookNestException;
@@ -17,6 +16,8 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class AuthServiceImpl implements AuthService {
+
+    private static final String USER_NOT_FOUND = "User not found";
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
@@ -38,17 +39,7 @@ public class AuthServiceImpl implements AuthService {
                 .active(true)
                 .build();
         user = userRepository.save(user);
-        String token = jwtUtil.generateToken(user.getUserId(), user.getEmail(), user.getRole().name());
-        String refreshToken = jwtUtil.generateRefreshToken(user.getUserId());
-        return AuthDto.AuthResponse.builder()
-                .token(token)
-                .refreshToken(refreshToken)
-                .userId(user.getUserId())
-                .fullName(user.getFullName())
-                .email(user.getEmail())
-                .role(user.getRole().name())
-                .message("Registration successful")
-                .build();
+        return buildAuthResponse(user, "Registration successful");
     }
 
     @Override
@@ -61,23 +52,13 @@ public class AuthServiceImpl implements AuthService {
         if (!passwordEncoder.matches(request.getPassword(), user.getPasswordHash())) {
             throw new BookNestException("Invalid email or password");
         }
-        String token = jwtUtil.generateToken(user.getUserId(), user.getEmail(), user.getRole().name());
-        String refreshToken = jwtUtil.generateRefreshToken(user.getUserId());
-        return AuthDto.AuthResponse.builder()
-                .token(token)
-                .refreshToken(refreshToken)
-                .userId(user.getUserId())
-                .fullName(user.getFullName())
-                .email(user.getEmail())
-                .role(user.getRole().name())
-                .message("Login successful")
-                .build();
+        return buildAuthResponse(user, "Login successful");
     }
 
     @Override
     public void logout(String token) {
-        // Token blacklisting can be implemented via Redis in production
-        // For now, stateless JWT — client simply discards the token
+        // Token blacklisting can be implemented via Redis in production.
+        // For now, stateless JWT: client simply discards the token.
     }
 
     @Override
@@ -92,7 +73,7 @@ public class AuthServiceImpl implements AuthService {
         }
         Long userId = jwtUtil.extractUserId(refreshToken);
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new BookNestException("User not found"));
+                .orElseThrow(() -> new BookNestException(USER_NOT_FOUND));
         return jwtUtil.generateToken(user.getUserId(), user.getEmail(), user.getRole().name());
     }
 
@@ -100,7 +81,7 @@ public class AuthServiceImpl implements AuthService {
     @Transactional
     public void changePassword(Long userId, AuthDto.ChangePasswordRequest request) {
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new BookNestException("User not found"));
+                .orElseThrow(() -> new BookNestException(USER_NOT_FOUND));
         if (!passwordEncoder.matches(request.getOldPassword(), user.getPasswordHash())) {
             throw new BookNestException("Current password is incorrect");
         }
@@ -111,7 +92,7 @@ public class AuthServiceImpl implements AuthService {
     @Override
     public AuthDto.UserProfileDto getProfile(Long userId) {
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new BookNestException("User not found"));
+                .orElseThrow(() -> new BookNestException(USER_NOT_FOUND));
         return mapToProfileDto(user);
     }
 
@@ -119,9 +100,13 @@ public class AuthServiceImpl implements AuthService {
     @Transactional
     public AuthDto.UserProfileDto updateProfile(Long userId, AuthDto.UpdateProfileRequest request) {
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new BookNestException("User not found"));
-        if (request.getFullName() != null) user.setFullName(request.getFullName());
-        if (request.getMobile() != null) user.setMobile(request.getMobile());
+                .orElseThrow(() -> new BookNestException(USER_NOT_FOUND));
+        if (request.getFullName() != null) {
+            user.setFullName(request.getFullName());
+        }
+        if (request.getMobile() != null) {
+            user.setMobile(request.getMobile());
+        }
         return mapToProfileDto(userRepository.save(user));
     }
 
@@ -129,7 +114,7 @@ public class AuthServiceImpl implements AuthService {
     @Transactional
     public void deleteAccount(Long userId) {
         if (!userRepository.existsById(userId)) {
-            throw new BookNestException("User not found");
+            throw new BookNestException(USER_NOT_FOUND);
         }
         userRepository.deleteById(userId);
     }
@@ -137,14 +122,16 @@ public class AuthServiceImpl implements AuthService {
     @Override
     public List<AuthDto.UserProfileDto> getAllCustomers() {
         return userRepository.findAllByRole(User.Role.CUSTOMER)
-                .stream().map(this::mapToProfileDto).collect(Collectors.toList());
+                .stream()
+                .map(this::mapToProfileDto)
+                .collect(Collectors.toList());
     }
 
     @Override
     @Transactional
     public void suspendUser(Long userId) {
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new BookNestException("User not found"));
+                .orElseThrow(() -> new BookNestException(USER_NOT_FOUND));
         user.setActive(false);
         userRepository.save(user);
     }
@@ -153,9 +140,23 @@ public class AuthServiceImpl implements AuthService {
     @Transactional
     public void activateUser(Long userId) {
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new BookNestException("User not found"));
+                .orElseThrow(() -> new BookNestException(USER_NOT_FOUND));
         user.setActive(true);
         userRepository.save(user);
+    }
+
+    private AuthDto.AuthResponse buildAuthResponse(User user, String message) {
+        String token = jwtUtil.generateToken(user.getUserId(), user.getEmail(), user.getRole().name());
+        String refreshToken = jwtUtil.generateRefreshToken(user.getUserId());
+        return AuthDto.AuthResponse.builder()
+                .token(token)
+                .refreshToken(refreshToken)
+                .userId(user.getUserId())
+                .fullName(user.getFullName())
+                .email(user.getEmail())
+                .role(user.getRole().name())
+                .message(message)
+                .build();
     }
 
     private AuthDto.UserProfileDto mapToProfileDto(User user) {

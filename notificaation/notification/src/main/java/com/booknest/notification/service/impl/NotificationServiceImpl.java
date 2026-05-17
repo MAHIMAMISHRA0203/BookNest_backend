@@ -1,5 +1,6 @@
 package com.booknest.notification.service.impl;
 
+import com.booknest.notification.client.OrderServiceClient;
 import com.booknest.notification.dto.NotificationDto;
 import com.booknest.notification.entity.Notification;
 import com.booknest.notification.exception.BookNestException;
@@ -7,6 +8,10 @@ import com.booknest.notification.repository.NotificationRepository;
 import com.booknest.notification.service.NotificationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.mail.MailException;
+import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,6 +24,11 @@ import java.util.stream.Collectors;
 public class NotificationServiceImpl implements NotificationService {
 
     private final NotificationRepository notificationRepository;
+    private final JavaMailSender mailSender;
+    private final OrderServiceClient orderServiceClient;
+
+    @Value("${spring.mail.username:}")
+    private String fromEmail;
 
     @Override
     @Transactional
@@ -32,7 +42,9 @@ public class NotificationServiceImpl implements NotificationService {
                 .build();
         log.info("Sending notification to user {}: [{}] {}",
                 request.getUserId(), request.getType(), request.getMessage());
-        return mapToResponse(notificationRepository.save(notification));
+        NotificationDto.NotificationResponse response = mapToResponse(notificationRepository.save(notification));
+        sendEmailIfPresent(request);
+        return response;
     }
 
     @Override
@@ -99,5 +111,39 @@ public class NotificationServiceImpl implements NotificationService {
                 .isRead(n.isRead())
                 .createdAt(n.getCreatedAt())
                 .build();
+    }
+
+    private void sendEmailIfPresent(NotificationDto.SendRequest request) {
+        String recipient = request.getRecipientEmail();
+        if (recipient == null || recipient.isBlank()) {
+            return;
+        }
+
+        try {
+            SimpleMailMessage mail = new SimpleMailMessage();
+            if (fromEmail != null && !fromEmail.isBlank()) {
+                mail.setFrom(fromEmail);
+            }
+            mail.setTo(recipient);
+            mail.setSubject("BookNest Notification - " + request.getType());
+            mail.setText(buildEmailBody(request));
+            mailSender.send(mail);
+            log.info("Email notification sent to {}", recipient);
+        } catch (MailException ex) {
+            // Email failures should not block in-app notification persistence.
+            log.error("Failed to send email notification to {}", recipient, ex);
+        }
+    }
+
+    private String buildEmailBody(NotificationDto.SendRequest request) {
+        StringBuilder body = new StringBuilder(request.getMessage());
+        OrderServiceClient.OrderSummary order = orderServiceClient.fetchOrderSummary(request.getOrderId());
+        if (order != null) {
+            body.append("\n\nOrder Details")
+                    .append("\nOrder ID: ").append(order.getOrderId())
+                    .append("\nStatus: ").append(order.getOrderStatus())
+                    .append("\nAmount Paid: ").append(order.getAmountPaid());
+        }
+        return body.toString();
     }
 }

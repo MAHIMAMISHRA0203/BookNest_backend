@@ -12,6 +12,7 @@ public class OrderPlacedEvent implements Serializable {
 
     private Long orderId;
     private Long userId;
+    private String userEmail;
     private Double amountPaid;
     private String modeOfPayment;
     private String orderStatus;

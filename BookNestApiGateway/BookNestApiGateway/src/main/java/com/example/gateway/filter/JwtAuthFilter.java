@@ -2,6 +2,7 @@ package com.example.gateway.filter;
 
 
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import org.springframework.beans.factory.annotation.Value;
@@ -55,7 +56,7 @@ public class JwtAuthFilter extends AbstractGatewayFilterFactory<JwtAuthFilter.Co
                                 .header("X-User-Email", claims.get("email", String.class)))
                         .build();
 
-            } catch (Exception e) {
+            } catch (JwtException | IllegalArgumentException e) {
                 return onError(exchange, "Invalid JWT: " + e.getMessage());
             }
             return chain.filter(exchange);
@@ -64,6 +65,7 @@ public class JwtAuthFilter extends AbstractGatewayFilterFactory<JwtAuthFilter.Co
 
     private Mono<Void> onError(ServerWebExchange exchange, String message) {
         exchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
+        exchange.getResponse().getHeaders().add("X-Auth-Error", message);
         return exchange.getResponse().setComplete();
     }
 

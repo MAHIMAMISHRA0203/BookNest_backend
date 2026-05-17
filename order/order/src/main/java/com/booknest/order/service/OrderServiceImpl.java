@@ -1,5 +1,6 @@
 package com.booknest.order.service;
 
+import com.booknest.order.client.BookServiceClient;
 import com.booknest.order.dto.OrderDto;
 import com.booknest.order.entity.*;
 import com.booknest.order.exception.BookNestException;
@@ -23,6 +24,7 @@ public class OrderServiceImpl implements OrderService {
     private final AddressRepository addressRepository;
     private final StripePaymentService stripePaymentService;
     private final OrderEventPublisher orderEventPublisher;
+    private final BookServiceClient bookServiceClient;
 
     @Override
     public OrderDto.PaymentIntentResponse createStripePaymentIntent(OrderDto.PaymentIntentRequest request) {
@@ -53,19 +55,8 @@ public class OrderServiceImpl implements OrderService {
                 .orderStatus(Order.OrderStatus.PLACED)
                 .build();
 
-        List<OrderItem> items = request.getItems().stream()
-                .map(i -> OrderItem.builder()
-                        .bookId(i.getBookId())
-                        .bookTitle(i.getBookTitle())
-                        .author(i.getAuthor())
-                        .price(i.getPrice())
-                        .quantity(i.getQuantity())
-                        .coverImageUrl(i.getCoverImageUrl())
-                        .order(order)
-                        .build())
-                .collect(Collectors.toList());
-
-        double total = calculateTotal(request.getItems());
+        List<OrderItem> items = buildValidatedOrderItems(request.getItems(), order);
+        double total = items.stream().mapToDouble(i -> i.getPrice() * i.getQuantity()).sum();
         order.setAmountPaid(total);
         order.setItems(items);
 
@@ -73,6 +64,7 @@ public class OrderServiceImpl implements OrderService {
         orderEventPublisher.publishOrderPlaced(OrderPlacedEvent.builder()
                 .orderId(savedOrder.getOrderId())
                 .userId(savedOrder.getUserId())
+                .userEmail(request.getUserEmail())
                 .amountPaid(savedOrder.getAmountPaid())
                 .modeOfPayment(savedOrder.getModeOfPayment().name())
                 .orderStatus(savedOrder.getOrderStatus().name())
@@ -179,6 +171,34 @@ public class OrderServiceImpl implements OrderService {
         return items.stream().mapToDouble(i -> i.getPrice() * i.getQuantity()).sum();
     }
 
+    private List<OrderItem> buildValidatedOrderItems(List<OrderDto.OrderItemRequest> requestItems, Order order) {
+        return requestItems.stream().map(item -> {
+            BookServiceClient.BookSummary book = bookServiceClient.getBookById(item.getBookId());
+            if (book == null) {
+                throw new BookNestException("Unable to fetch book details for bookId: " + item.getBookId());
+            }
+            if (Boolean.FALSE.equals(book.getActive())) {
+                throw new BookNestException("Book is inactive: " + item.getBookId());
+            }
+            if (book.getStock() == null || book.getStock() < item.getQuantity()) {
+                throw new BookNestException("Insufficient stock for bookId: " + item.getBookId());
+            }
+            if (book.getPrice() == null) {
+                throw new BookNestException("Book price not available for bookId: " + item.getBookId());
+            }
+
+            return OrderItem.builder()
+                    .bookId(book.getBookId())
+                    .bookTitle(book.getTitle())
+                    .author(book.getAuthor())
+                    .price(book.getPrice())
+                    .quantity(item.getQuantity())
+                    .coverImageUrl(book.getCoverImageUrl())
+                    .order(order)
+                    .build();
+        }).collect(Collectors.toList());
+    }
+
     private Order findOrderOrThrow(Long orderId) {
         return orderRepository.findById(orderId)
                 .orElseThrow(() -> new BookNestException("Order not found: " + orderId));
@@ -238,6 +258,7 @@ public class OrderServiceImpl implements OrderService {
         orderEventPublisher.publishOrderPlaced(OrderPlacedEvent.builder()
                 .orderId(order.getOrderId())
                 .userId(order.getUserId())
+                .userEmail(null)
                 .amountPaid(order.getAmountPaid())
                 .modeOfPayment(order.getModeOfPayment().name())
                 .orderStatus(status)

@@ -31,6 +31,7 @@ public class BookController {
         return ResponseEntity.ok(bookService.getAllBooks());
     }
 
+
     @GetMapping("/{bookId}")
     @Operation(summary = "Get book by ID")
     public ResponseEntity<BookDto.BookResponse> getBookById(@PathVariable Long bookId) {

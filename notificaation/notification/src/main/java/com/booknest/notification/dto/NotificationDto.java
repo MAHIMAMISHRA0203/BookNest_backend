@@ -13,6 +13,8 @@ public class NotificationDto {
         @NotNull  private Long userId;
         @NotBlank private String type;
         @NotBlank private String message;
+        private String recipientEmail;
+        private Long orderId;
     }
 
     @Data @NoArgsConstructor @AllArgsConstructor @Builder
